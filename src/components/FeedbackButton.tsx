@@ -2,6 +2,7 @@
 
 import { nanoid } from "nanoid";
 import { useRef, useState } from "react";
+import { DEMO } from "@/lib/demo";
 
 const MAX_FILES = 5;
 
@@ -13,6 +14,9 @@ export default function FeedbackButton({ board, className = "" }: { board?: stri
   const [taskId, setTaskId] = useState<string>();
   const [status, setStatus] = useState<"idle" | "sending" | "done" | string>("idle");
   const picker = useRef<HTMLInputElement>(null);
+
+  // Feedback goes to the real sparrow board, which the demo cannot reach.
+  if (DEMO) return null;
 
   const add = (list: File[]) => setFiles((f) => [...f, ...list.filter((x) => /^(image|video)\//.test(x.type))].slice(0, MAX_FILES));
 

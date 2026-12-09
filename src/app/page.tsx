@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { currentIdentity, currentOwner } from "@/lib/auth";
 import { limit, usage } from "@/lib/quota";
 import { listCanvases, listOwners } from "@/lib/store";
+import { DemoHome } from "@/components/demo/DemoPages";
+import { DEMO } from "@/lib/demo";
 import HomeGrid from "./HomeGrid";
 
 async function Canvases() {
@@ -23,9 +25,13 @@ async function Canvases() {
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-5xl p-8">
-      <Suspense fallback={<p className="text-stone-400">Loading…</p>}>
-        <Canvases />
-      </Suspense>
+      {DEMO ? (
+        <DemoHome />
+      ) : (
+        <Suspense fallback={<p className="text-stone-400">Loading…</p>}>
+          <Canvases />
+        </Suspense>
+      )}
     </main>
   );
 }

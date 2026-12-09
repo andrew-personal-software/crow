@@ -12,6 +12,7 @@ import {
   fileKind,
   newId,
 } from "@/lib/canvas";
+import { DEMO, demoEvents, request } from "@/lib/demo";
 import { applyChanges, diff } from "@/lib/diff";
 import EdgeLayer from "./EdgeLayer";
 import Help from "./Help";
@@ -104,7 +105,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   }, []);
 
   const reload = useCallback(async () => {
-    const r = await fetch(`/api/canvas/${id}`);
+    const r = await request(`/api/canvas/${id}`);
     const v = r.headers.get("x-version");
     if (!r.ok || !v || v === version.current) return;
     const remote = (await r.json()) as CanvasDoc;
@@ -121,7 +122,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
       const changes = diff(synced.current, get());
       if (changes.length) {
         const body = JSON.stringify(changes);
-        const r = await fetch(`/api/canvas/${id}`, { method: "PATCH", body, keepalive: body.length < 60000 });
+        const r = await request(`/api/canvas/${id}`, { method: "PATCH", body, keepalive: body.length < 60000 });
         if (!r.ok) {
           setErrorMsg(r.status === 413 ? ((await r.json().catch(() => null))?.error ?? "storage full") : "");
           return setStatus("error");
@@ -134,7 +135,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   }, [id, get, enqueue]);
 
   useEffect(() => {
-    const events = new EventSource(`/api/canvas/${id}/events`);
+    const events = DEMO ? demoEvents(id) : new EventSource(`/api/canvas/${id}/events`);
     events.onmessage = () => enqueue(reload);
     return () => events.close();
   }, [id, enqueue, reload]);
@@ -184,7 +185,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
     if (!url) return void (current()?.preview && patchNode(nid, { preview: undefined }));
     if (current()?.preview?.url === url) return;
     previewTimer.current = setTimeout(() => {
-      fetch(`/api/preview?url=${encodeURIComponent(url)}`)
+      request(`/api/preview?url=${encodeURIComponent(url)}`)
         .then((r) => r.json() as Promise<Preview>)
         .catch(() => ({}))
         .then((p) => {
@@ -204,7 +205,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
     for (const [i, file] of files.entries()) {
       const body = new FormData();
       body.append("file", file);
-      const res = await fetch("/api/assets", { method: "POST", body });
+      const res = await request("/api/assets", { method: "POST", body });
       if (!res.ok) {
         setErrorMsg(res.status === 413 ? ((await res.json().catch(() => null))?.error ?? "storage full") : `could not upload ${file.name}`);
         setStatus("error");

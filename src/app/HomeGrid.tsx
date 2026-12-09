@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { CanvasSummary } from "@/lib/canvas";
 import FeedbackButton from "@/components/FeedbackButton";
-import { actAsAction, createCanvasAction, deleteCanvasAction, renameCanvasAction } from "./actions";
+import { DEMO, demoActions } from "@/lib/demo";
+import * as serverActions from "./actions";
+
+const { actAsAction, createCanvasAction, deleteCanvasAction, renameCanvasAction } = DEMO ? demoActions : serverActions;
 
 function ago(ms: number) {
   const s = Math.max(0, (Date.now() - ms) / 1000);
