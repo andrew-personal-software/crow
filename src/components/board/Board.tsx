@@ -79,6 +79,9 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   const synced = useRef(initial);
   const version = useRef(initialVersion);
   const queue = useRef(Promise.resolve());
+  // Touch points on screen, and the pinch in progress (distance, midpoint and view when it began).
+  const touches = useRef(new Map<number, Point>());
+  const pinch = useRef<{ dist: number; mid: Point; view: View } | null>(null);
 
   const setView = useCallback((v: View) => {
     viewRef.current = v;
@@ -348,7 +351,45 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
     }
   };
 
+  // --- touch: one finger pans (via the pointer handlers above), two fingers pinch to zoom ---
+  const twoTouches = () => {
+    const [a, b] = [...touches.current.values()];
+    const r = canvasRef.current!.getBoundingClientRect();
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top } };
+  };
+
+  const onTouchDown = (e: PointerEvent) => {
+    if (e.pointerType !== "touch") return;
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.current.size !== 2) return;
+    // A second finger turns whatever the first one started into a pinch.
+    e.stopPropagation();
+    drag.current = null;
+    setGhost(null);
+    pinch.current = { ...twoTouches(), view: viewRef.current };
+  };
+
+  const onTouchUp = (e: PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    if (!pinch.current) return finish(e);
+    // The finger left on screen must not pan or count as a tap.
+    if (touches.current.size < 2) pinch.current = null;
+    drag.current = null;
+  };
+
   const onPointerMove = (e: PointerEvent) => {
+    if (touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const p = pinch.current;
+      if (p && touches.current.size === 2) {
+        const { dist, mid } = twoTouches();
+        const zoom = clamp((p.view.zoom * dist) / p.dist, 0.1, 4);
+        // Keep the world point under the starting midpoint under the fingers.
+        const wx = (p.mid.x - p.view.x) / p.view.zoom;
+        const wy = (p.mid.y - p.view.y) / p.view.zoom;
+        return setView({ zoom, x: mid.x - wx * zoom, y: mid.y - wy * zoom });
+      }
+    }
     if (canvasRef.current?.contains(e.target as Node)) pointer.current = toWorld(e);
     const d = drag.current;
     if (!d) return;
@@ -536,7 +577,13 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col select-none" onPointerMove={onPointerMove} onPointerUp={finish}>
+    <div
+      className="flex min-h-0 flex-1 flex-col select-none"
+      onPointerDownCapture={onTouchDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onTouchUp}
+      onPointerCancel={onTouchUp}
+    >
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 text-sm">
         <Link href="/" className="text-stone-500 hover:text-stone-900" title="All canvases">
           ←
@@ -566,7 +613,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
       <div className="relative min-h-0 flex-1">
         <div
           ref={canvasRef}
-          className={`absolute inset-0 overflow-hidden ${tool === "select" ? "cursor-default" : "cursor-crosshair"}`}
+          className={`absolute inset-0 touch-none overflow-hidden ${tool === "select" ? "cursor-default" : "cursor-crosshair"}`}
           onPointerDown={onCanvasDown}
           onDoubleClick={onDoubleClick}
           onDragOver={(e) => e.preventDefault()}
