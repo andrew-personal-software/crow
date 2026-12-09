@@ -536,7 +536,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   );
 
   return (
-    <div className="flex h-screen flex-col select-none" onPointerMove={onPointerMove} onPointerUp={finish}>
+    <div className="flex min-h-0 flex-1 flex-col select-none" onPointerMove={onPointerMove} onPointerUp={finish}>
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 text-sm">
         <Link href="/" className="text-stone-500 hover:text-stone-900" title="All canvases">
           ←
