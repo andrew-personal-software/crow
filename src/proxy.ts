@@ -4,6 +4,8 @@ import { VERSION, VERSION_HEADER, compareVersions } from "@/lib/version";
 
 /** Checks the proxy identity, then rejects API calls from CLIs on a different major version. */
 export function proxy(req: NextRequest) {
+  // The demo build has no server data and no sign-in.
+  if (process.env.NEXT_PUBLIC_DEMO === "1") return NextResponse.next();
   const headers = { [VERSION_HEADER]: VERSION };
   const path = req.nextUrl.pathname;
   if (path !== "/api/version") {

@@ -3,6 +3,7 @@
 import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { DEMO, demoFileUrl, request } from "@/lib/demo";
 import { type CanvasNode, type Side, type LinkPreview, type Preview, type TextNode, FONT_SIZE, fileKind } from "@/lib/canvas";
 
 const URL_RE = /^https?:\/\/\S+$/;
@@ -23,7 +24,7 @@ const host = (url: string) => {
 };
 
 const fileName = (file: string) => (file.split("/").pop() ?? file).replace(/^[\w-]{8}-/, "");
-const fileUrl = (file: string) => `/files/${file.split("/").map(encodeURIComponent).join("/")}`;
+const fileUrl = (file: string) => DEMO ? demoFileUrl(file) : `/files/${file.split("/").map(encodeURIComponent).join("/")}`;
 
 type Props = {
   node: CanvasNode;
@@ -91,7 +92,7 @@ function pasteLink(e: ClipboardEvent<HTMLTextAreaElement>, insert: (s: number, e
   e.preventDefault();
   if (sel.trim()) return void document.execCommand("insertText", false, `[${sel}](${url})`);
   el.readOnly = true;
-  fetch(`/api/preview?url=${encodeURIComponent(url)}`)
+  request(`/api/preview?url=${encodeURIComponent(url)}`)
     .then((r) => r.json() as Promise<Preview>)
     .catch((): Preview => ({}))
     .then(({ title }) => {
