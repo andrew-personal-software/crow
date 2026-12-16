@@ -1,5 +1,8 @@
 [Unit]
 Description=Authentik database backup
+# Its timer can fire at boot (Persistent=true); wait for hawk's postgres to take connections.
+Wants=postgres.service
+After=postgres.service
 
 [Service]
 Type=oneshot
