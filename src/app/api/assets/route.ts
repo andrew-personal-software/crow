@@ -1,16 +1,11 @@
-import { ownerFrom } from "@/lib/auth";
-import { QuotaError, assertRoom } from "@/lib/quota";
-import { saveAsset } from "@/lib/store";
+import { denied } from "@/lib/auth";
+import { newAsset } from "@/lib/store";
 
+/** Returns the file's path on the board and a signed link; the browser uploads straight to R2. */
 export async function POST(request: Request) {
-  const owner = ownerFrom(request.headers);
-  try {
-    await assertRoom(owner, Number(request.headers.get("content-length") ?? 0));
-    const file = (await request.formData()).get("file");
-    if (!(file instanceof File)) return Response.json({ error: "missing file" }, { status: 400 });
-    return Response.json({ path: await saveAsset(owner, file) });
-  } catch (e) {
-    if (e instanceof QuotaError) return Response.json({ error: e.message }, { status: e.status });
-    throw e;
-  }
+  const no = denied(request.headers);
+  if (no) return no;
+  const body = await request.json().catch(() => null);
+  if (typeof body?.name !== "string") return Response.json({ error: "missing name" }, { status: 400 });
+  return Response.json(await newAsset(body.name));
 }

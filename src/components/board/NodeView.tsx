@@ -3,7 +3,6 @@
 import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { DEMO, demoFileUrl, request } from "@/lib/demo";
 import { type CanvasNode, type Side, type LinkPreview, type Preview, type TextNode, FONT_SIZE, fileKind } from "@/lib/canvas";
 
 const URL_RE = /^https?:\/\/\S+$/;
@@ -24,10 +23,13 @@ const host = (url: string) => {
 };
 
 const fileName = (file: string) => (file.split("/").pop() ?? file).replace(/^[\w-]{8}-/, "");
-const fileUrl = (file: string) => DEMO ? demoFileUrl(file) : `/files/${file.split("/").map(encodeURIComponent).join("/")}`;
+const fileUrl = (file: string) => `/files/${file.split("/").map(encodeURIComponent).join("/")}`;
 
 type Props = {
   node: CanvasNode;
+  /** Signed link for a file node; missing for files added after the page loaded. */
+  url?: string;
+  readOnly: boolean;
   selected: boolean;
   editing: boolean;
   onPointerDown: (e: PointerEvent, id: string) => void;
@@ -92,7 +94,7 @@ function pasteLink(e: ClipboardEvent<HTMLTextAreaElement>, insert: (s: number, e
   e.preventDefault();
   if (sel.trim()) return void document.execCommand("insertText", false, `[${sel}](${url})`);
   el.readOnly = true;
-  request(`/api/preview?url=${encodeURIComponent(url)}`)
+  fetch(`/api/preview?url=${encodeURIComponent(url)}`)
     .then((r) => r.json() as Promise<Preview>)
     .catch((): Preview => ({}))
     .then(({ title }) => {
@@ -121,7 +123,7 @@ const MD: Components = {
 
 const card = "h-full w-full overflow-hidden rounded-lg border border-stone-200 bg-white shadow-sm";
 
-function PreviewCard({ preview: p, onDismiss }: { preview: LinkPreview; onDismiss: () => void }) {
+function PreviewCard({ preview: p, onDismiss }: { preview: LinkPreview; onDismiss?: () => void }) {
   return (
     <div className={`relative shrink-0 border-b border-stone-200 bg-stone-50 ${p.small ? "flex gap-3 p-3 pr-7" : ""}`}>
       {p.image && (
@@ -140,14 +142,16 @@ function PreviewCard({ preview: p, onDismiss }: { preview: LinkPreview; onDismis
         {p.description && <div className="mt-0.5 line-clamp-2 text-xs text-stone-500">{p.description}</div>}
         <div className="mt-1 truncate text-xs text-stone-400">{p.site ?? host(p.url)}</div>
       </div>
-      <button
-        data-nodrag
-        title="Remove preview"
-        className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white/90 text-xs text-stone-500 shadow-sm hover:text-stone-900"
-        onClick={onDismiss}
-      >
-        ×
-      </button>
+      {onDismiss && (
+        <button
+          data-nodrag
+          title="Remove preview"
+          className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white/90 text-xs text-stone-500 shadow-sm hover:text-stone-900"
+          onClick={onDismiss}
+        >
+          ×
+        </button>
+      )}
     </div>
   );
 }
@@ -163,7 +167,7 @@ function onEdge(e: PointerEvent<HTMLTextAreaElement>) {
 }
 
 /** A markdown note; grows taller when its text or link preview no longer fits. */
-function Note({ node, editing, onChange, onEditEnd }: Props & { node: TextNode }) {
+function Note({ node, readOnly, editing, onChange, onEditEnd }: Props & { node: TextNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -193,7 +197,7 @@ function Note({ node, editing, onChange, onEditEnd }: Props & { node: TextNode }
   return (
     <div ref={ref} className={`${card} flex flex-col`}>
       {p && !p.hidden && (p.title || p.image) && (
-        <PreviewCard preview={p} onDismiss={() => dismiss(p.url)} />
+        <PreviewCard preview={p} onDismiss={readOnly ? undefined : () => dismiss(p.url)} />
       )}
       {editing ? (
         <textarea
@@ -245,16 +249,17 @@ function Body(props: Props) {
       return <Note {...props} node={node} />;
     case "file": {
       const kind = fileKind(node.file);
+      const url = props.url ?? fileUrl(node.file);
       if (kind === "image")
         return (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={fileUrl(node.file)} alt="" draggable={false} className={`${card} object-contain`} />
+          <img src={url} alt="" draggable={false} className={`${card} object-contain`} />
         );
       if (kind === "video")
         return (
           <div className={`${card} flex flex-col bg-stone-900`}>
             <div className="truncate px-2 py-1 text-xs text-stone-300">▶ {fileName(node.file)}</div>
-            <video data-nodrag src={fileUrl(node.file)} controls className="min-h-0 w-full flex-1" />
+            <video data-nodrag src={url} controls className="min-h-0 w-full flex-1" />
           </div>
         );
       return (
@@ -262,7 +267,7 @@ function Body(props: Props) {
           <span className="text-xl">📄</span>
           <a
             data-nodrag
-            href={fileUrl(node.file)}
+            href={url}
             target="_blank"
             rel="noreferrer"
             className="truncate text-sm font-medium hover:underline"
@@ -276,7 +281,7 @@ function Body(props: Props) {
 }
 
 export default function NodeView(props: Props) {
-  const { node, selected, onPointerDown, onHandleDown, onResizeDown } = props;
+  const { node, readOnly, selected, onPointerDown, onHandleDown, onResizeDown } = props;
   return (
     <div
       data-node-id={node.id}
@@ -285,7 +290,7 @@ export default function NodeView(props: Props) {
       onPointerDown={(e) => onPointerDown(e, node.id)}
     >
       <Body {...props} />
-      {SIDES.map(({ side, cls }) => (
+      {!readOnly && SIDES.map(({ side, cls }) => (
         <div
           key={side}
           className={`absolute ${cls} flex h-7 w-7 cursor-crosshair items-center justify-center opacity-0 group-hover/node:opacity-100`}
@@ -298,7 +303,7 @@ export default function NodeView(props: Props) {
           <div className="h-3 w-3 rounded-full border-2 border-blue-500 bg-white" />
         </div>
       ))}
-      {selected && (
+      {!readOnly && selected && (
         <div
           className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-sm border-2 border-blue-500 bg-white"
           onMouseDown={keepFocus}

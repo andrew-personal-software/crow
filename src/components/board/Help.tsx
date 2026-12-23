@@ -49,7 +49,20 @@ const HELP: { title: string; items: [keys: string, action: string][] }[] = [
   },
 ];
 
-export default function Help() {
+const VIEWER_HELP: typeof HELP = [
+  {
+    title: "Canvas",
+    items: [
+      ["Drag note", "Move"],
+      ["Drag canvas / scroll", "Pan"],
+      ["⌘ + scroll / pinch", "Zoom"],
+      ["⇧ + drag canvas", "Box select"],
+      ["⌘Z / ⌘⇧Z", "Undo / redo"],
+    ],
+  },
+];
+
+export default function Help({ readOnly }: { readOnly: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -75,7 +88,7 @@ export default function Help() {
       </button>
       {open && (
         <div className="absolute right-0 top-8 z-50 w-72 space-y-3 rounded-lg border border-stone-200 bg-white p-3 shadow-lg">
-          {HELP.map((g) => (
+          {(readOnly ? VIEWER_HELP : HELP).map((g) => (
             <div key={g.title}>
               <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-400">{g.title}</div>
               {g.items.map(([keys, action]) => (

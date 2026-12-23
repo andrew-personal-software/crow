@@ -1,62 +1,41 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthError, hasSparrow, identityFrom } from "./auth";
+import { beforeEach, describe, expect, it } from "vitest";
+import * as board from "../app/api/canvas/[id]/route";
+import * as ops from "../app/api/canvas/[id]/ops/route";
+import * as assets from "../app/api/assets/route";
+import * as boards from "../app/api/canvas/route";
+import * as preview from "../app/api/preview/route";
+import { isAdmin, sessionValue } from "./auth";
 
-const h = (o: Record<string, string>) => new Headers(o);
-const ok = { "x-crow-proxy-secret": "s", "x-authentik-username": "bob", "x-authentik-groups": "crow-user|sparrow-user" };
+beforeEach(() => void (process.env.CROW_TOKEN = "secret"));
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-  delete process.env.CROW_PROXY_SECRET;
-  delete process.env.CROW_DEV_USER;
-});
+const h = (headers: Record<string, string>) => new Headers(headers);
 
-describe("identityFrom", () => {
-  it("rejects a request without the proxy secret", () => {
-    process.env.CROW_PROXY_SECRET = "s";
-    expect(() => identityFrom(h({ ...ok, "x-crow-proxy-secret": "wrong" }))).toThrowError(expect.objectContaining({ status: 401 }));
+describe("isAdmin", () => {
+  it("accepts the token or the login cookie", () => {
+    expect(isAdmin(h({ authorization: "Bearer secret" }))).toBe(true);
+    expect(isAdmin(h({ cookie: `a=b; crow-admin=${sessionValue()}` }))).toBe(true);
   });
 
-  it("reads username and groups", () => {
-    process.env.CROW_PROXY_SECRET = "s";
-    const id = identityFrom(h(ok));
-    expect(id).toMatchObject({ username: "bob", admin: false });
-    expect(hasSparrow(id)).toBe(true);
-  });
-
-  it("rejects unsafe usernames", () => {
-    process.env.CROW_PROXY_SECRET = "s";
-    for (const bad of ["../x", "A b"]) {
-      expect(() => identityFrom(h({ ...ok, "x-authentik-username": bad }))).toThrowError(expect.objectContaining({ status: 403 }));
-    }
-  });
-
-  it("rejects the reserved name assets with 403", () => {
-    process.env.CROW_PROXY_SECRET = "s";
-    expect(() => identityFrom(h({ ...ok, "x-authentik-username": "assets" }))).toThrowError(expect.objectContaining({ status: 403 }));
-  });
-
-  it("treats the example secret as misconfigured in production", () => {
-    vi.stubEnv("NODE_ENV", "production");
-    process.env.CROW_PROXY_SECRET = "change-me";
-    expect(() => identityFrom(h({ ...ok, "x-crow-proxy-secret": "change-me" }))).toThrowError(expect.objectContaining({ status: 401 }));
-  });
-
-  it("makes crow-admin an admin", () => {
-    process.env.CROW_PROXY_SECRET = "s";
-    expect(identityFrom(h({ ...ok, "x-authentik-groups": "crow-admin" })).admin).toBe(true);
-  });
-
-  it("fails closed in production when the secret is missing", () => {
-    vi.stubEnv("NODE_ENV", "production");
-    expect(() => identityFrom(h(ok))).toThrowError(expect.objectContaining({ status: 401 }));
-  });
-
-  it("uses CROW_DEV_USER when no secret is configured", () => {
-    process.env.CROW_DEV_USER = "dana";
-    expect(identityFrom(h({}))).toMatchObject({ username: "dana", admin: true });
+  it("rejects everyone else", () => {
+    expect(isAdmin(h({}))).toBe(false);
+    expect(isAdmin(h({ authorization: "Bearer nope" }))).toBe(false);
+    expect(isAdmin(h({ cookie: "crow-admin=secret" }))).toBe(false);
+    delete process.env.CROW_TOKEN;
+    expect(isAdmin(h({ authorization: "Bearer undefined" }))).toBe(false);
   });
 });
 
-it("AuthError carries a status", () => {
-  expect(new AuthError(401, "x").status).toBe(401);
+it("refuses every write from a viewer", async () => {
+  const ctx = { params: Promise.resolve({ id: "x" }) };
+  const req = () => new Request("http://x", { method: "POST", body: "[]" });
+  const results = await Promise.all([
+    board.PATCH(req(), ctx),
+    board.PUT(req(), ctx),
+    board.DELETE(req(), ctx),
+    ops.POST(req(), ctx),
+    boards.POST(req()),
+    assets.POST(req()),
+    preview.GET(new Request("http://x")),
+  ]);
+  expect(results.map((r) => r.status)).toEqual(Array(7).fill(401));
 });

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import FeedbackButton from "../FeedbackButton";
 
 export type Tool = "select" | "note";
 
@@ -16,15 +15,15 @@ type Props = {
   onTool: (t: Tool) => void;
   onResetZoom: () => void;
   onFiles: (files: File[]) => void;
-  board: string;
+  readOnly: boolean;
 };
 
-export default function Toolbar({ tool, zoom, onTool, onResetZoom, onFiles, board }: Props) {
+export default function Toolbar({ tool, zoom, onTool, onResetZoom, onFiles, readOnly }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const btn = "rounded-md px-3 py-1.5 text-sm hover:bg-stone-100";
   return (
     <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-stone-200 bg-white p-1 shadow-md">
-      {TOOLS.map((t) => (
+      {!readOnly && TOOLS.map((t) => (
         <button
           key={t.id}
           onClick={() => onTool(t.id)}
@@ -33,9 +32,11 @@ export default function Toolbar({ tool, zoom, onTool, onResetZoom, onFiles, boar
           {t.label}
         </button>
       ))}
-      <button className={btn} onClick={() => input.current?.click()}>
-        ⬆ File
-      </button>
+      {!readOnly && (
+        <button className={btn} onClick={() => input.current?.click()}>
+          ⬆ File
+        </button>
+      )}
       <input
         ref={input}
         type="file"
@@ -46,7 +47,6 @@ export default function Toolbar({ tool, zoom, onTool, onResetZoom, onFiles, boar
           e.target.value = "";
         }}
       />
-      <FeedbackButton board={board} className={btn} />
       <button className={`${btn} w-16 tabular-nums text-stone-500`} onClick={onResetZoom} title="Reset zoom">
         {Math.round(zoom * 100)}%
       </button>

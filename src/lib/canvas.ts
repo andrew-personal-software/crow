@@ -36,7 +36,7 @@ export type CanvasDoc = {
   [k: string]: unknown;
 };
 
-export type CanvasSummary = { id: string; name: string; items: number; mtime: number };
+export type CanvasSummary = { id: string; name: string; items: number; mtime: number; public: boolean };
 
 export const newId = () => nanoid(16);
 
@@ -48,3 +48,22 @@ export function fileKind(path: string): "image" | "video" | "other" {
   if (VIDEO.test(path)) return "video";
   return "other";
 }
+
+export const TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".svg": "image/svg+xml",
+  ".bmp": "image/bmp",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".ogv": "video/ogg",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/plain; charset=utf-8",
+};

@@ -1,30 +1,47 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { currentIdentity, currentOwner } from "@/lib/auth";
-import { QuotaError } from "@/lib/quota";
-import { createCanvas, deleteCanvas, renameCanvas } from "@/lib/store";
+import { redirect } from "next/navigation";
+import { COOKIE, currentAdmin, isToken, sessionValue } from "@/lib/auth";
+import { createCanvas, deleteCanvas, renameCanvas, setPublic } from "@/lib/store";
 
-/** Admin only: work in another user's boards. An empty name goes back to your own. */
-export async function actAsAction(user: string) {
-  if (!(await currentIdentity()).admin) return;
-  (await cookies()).set("crow-as", /^[a-z0-9-]+$/.test(user) ? user : "", { path: "/", httpOnly: true, sameSite: "lax" });
+async function assertAdmin() {
+  if (!(await currentAdmin())) throw new Error("not signed in");
 }
 
-export async function createCanvasAction(name: string): Promise<{ id: string } | { error: string }> {
-  try {
-    return { id: await createCanvas(await currentOwner(), name) };
-  } catch (e) {
-    if (e instanceof QuotaError) return { error: e.message };
-    throw e;
-  }
+export async function loginAction(form: FormData) {
+  if (!isToken(String(form.get("password") ?? ""))) redirect("/login?wrong=1");
+  (await cookies()).set(COOKIE, sessionValue(), {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 60 * 60 * 24 * 30,
+  });
+  redirect("/");
+}
+
+export async function logoutAction() {
+  (await cookies()).delete(COOKIE);
+  redirect("/");
+}
+
+export async function createCanvasAction(name: string): Promise<string> {
+  await assertAdmin();
+  return createCanvas(name);
 }
 
 export async function renameCanvasAction(id: string, name: string) {
-  await renameCanvas(await currentOwner(), id, name);
+  await assertAdmin();
+  await renameCanvas(id, name);
 }
 
 export async function deleteCanvasAction(id: string) {
-  await deleteCanvas(await currentOwner(), id);
+  await assertAdmin();
+  await deleteCanvas(id);
 }
 
+export async function setPublicAction(id: string, value: boolean) {
+  await assertAdmin();
+  await setPublic(id, value);
+}
