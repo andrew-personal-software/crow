@@ -1,47 +1,29 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 
-export type Identity = { username: string; admin: boolean; groups: string[] };
+export const COOKIE = "crow-admin";
 
-export class AuthError extends Error {
-  constructor(
-    public status: 401 | 403,
-    message: string,
-  ) {
-    super(message);
-  }
+const hash = (s: string) => createHash("sha256").update(s).digest();
+const same = (a: string, b: string) => timingSafeEqual(hash(a), hash(b));
+
+export function isToken(value: string) {
+  const token = process.env.CROW_TOKEN;
+  return !!token && same(value, token);
 }
 
-const USERNAME = /^[a-z0-9-]+$/;
-const safeEqual = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const RESERVED = new Set(["assets"]);
+/** The cookie holds this instead of the token, so a leaked cookie does not reveal the token. */
+export const sessionValue = () => createHmac("sha256", process.env.CROW_TOKEN!).update("crow-session").digest("hex");
 
-/** Reads the user Authentik put in the headers. Without CROW_PROXY_SECRET (dev only) it uses CROW_DEV_USER. */
-export function identityFrom(h: Headers): Identity {
-  const secret = process.env.CROW_PROXY_SECRET;
-  const production = process.env.NODE_ENV === "production";
-  if (!secret || (production && secret === "change-me")) {
-    if (production) throw new AuthError(401, "server misconfigured: set CROW_PROXY_SECRET");
-    return { username: process.env.CROW_DEV_USER ?? "dev", admin: true, groups: ["crow-admin"] };
-  }
-  if (!safeEqual(h.get("x-crow-proxy-secret") ?? "", secret)) throw new AuthError(401, "not signed in");
-  const username = h.get("x-authentik-username");
-  if (!username) throw new AuthError(401, "not signed in");
-  if (!USERNAME.test(username) || RESERVED.has(username)) throw new AuthError(403, "invalid username");
-  const groups = (h.get("x-authentik-groups") ?? "").split("|").filter(Boolean);
-  return { username, admin: groups.includes("crow-admin"), groups };
+/** True for the CLI's bearer token or the web login cookie. Nobody is admin when CROW_TOKEN is not set. */
+export function isAdmin(h: Headers): boolean {
+  if (!process.env.CROW_TOKEN) return false;
+  const bearer = /^Bearer (.+)$/.exec(h.get("authorization") ?? "")?.[1];
+  if (bearer) return isToken(bearer);
+  const cookie = /(?:^|;\s*)crow-admin=([^;]+)/.exec(h.get("cookie") ?? "")?.[1];
+  return !!cookie && same(cookie, sessionValue());
 }
 
-/** Whose folder this request works in. An admin can act as another user with the crow-as cookie or X-Crow-As header. */
-export function ownerFrom(h: Headers): string {
-  const id = identityFrom(h);
-  if (!id.admin) return id.username;
-  const as = h.get("x-crow-as") ?? /(?:^|;\s*)crow-as=([^;]+)/.exec(h.get("cookie") ?? "")?.[1];
-  return as && USERNAME.test(as) ? as : id.username;
-}
+/** A 401 for non-admins, or null. */
+export const denied = (h: Headers) => (isAdmin(h) ? null : Response.json({ error: "not signed in" }, { status: 401 }));
 
-export const currentOwner = async () => ownerFrom(await headers());
-
-export const currentIdentity = async () => identityFrom(await headers());
-
-export const hasSparrow = (id: Identity) => id.groups.some((g) => g === "sparrow-user" || g === "sparrow-admin");
+export const currentAdmin = async () => isAdmin(await headers());

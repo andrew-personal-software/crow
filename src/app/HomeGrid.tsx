@@ -4,11 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { CanvasSummary } from "@/lib/canvas";
-import FeedbackButton from "@/components/FeedbackButton";
-import { DEMO, demoActions } from "@/lib/demo";
-import * as serverActions from "./actions";
-
-const { actAsAction, createCanvasAction, deleteCanvasAction, renameCanvasAction } = DEMO ? demoActions : serverActions;
+import { createCanvasAction, deleteCanvasAction, logoutAction, renameCanvasAction, setPublicAction } from "./actions";
 
 function ago(ms: number) {
   const s = Math.max(0, (Date.now() - ms) / 1000);
@@ -19,7 +15,7 @@ function ago(ms: number) {
   return `${Math.floor(s / 604800)}w ago`;
 }
 
-export default function HomeGrid({ canvases, owner, owners, storage }: { canvases: CanvasSummary[]; owner: string; owners?: string[]; storage: string }) {
+export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[]; admin: boolean }) {
   const router = useRouter();
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
@@ -32,9 +28,7 @@ export default function HomeGrid({ canvases, owner, owners, storage }: { canvase
   async function create() {
     const name = prompt("Canvas name")?.trim();
     if (!name) return;
-    const r = await createCanvasAction(name);
-    if ("error" in r) alert(r.error);
-    else router.push(`/c/${r.id}`);
+    router.push(`/c/${await createCanvasAction(name)}`);
   }
 
   async function rename(c: CanvasSummary) {
@@ -52,34 +46,34 @@ export default function HomeGrid({ canvases, owner, owners, storage }: { canvase
     }
   }
 
+  async function togglePublic(c: CanvasSummary) {
+    await setPublicAction(c.id, !c.public);
+    router.refresh();
+  }
+
   const current = canvases.find((c) => c.id === menu?.id);
 
   return (
     <>
       <header className="mb-8 flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">crow</h1>
-        {owners && (
-          <select
-            value={owner}
-            onChange={async (e) => {
-              await actAsAction(e.target.value);
-              router.refresh();
-            }}
-            className="rounded-md border border-stone-300 px-2 py-1 text-sm"
+        <form action={logoutAction} className="ml-auto mr-2">
+          {admin ? (
+            <button className="rounded-md px-3 py-1.5 text-sm hover:bg-stone-100">Sign out</button>
+          ) : (
+            <Link href="/login" className="rounded-md px-3 py-1.5 text-sm text-stone-400 hover:bg-stone-100">
+              Admin
+            </Link>
+          )}
+        </form>
+        {admin && (
+          <button
+            onClick={create}
+            className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700"
           >
-            {[...new Set([owner, ...owners])].map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </select>
+            + New canvas
+          </button>
         )}
-        <span className="text-sm text-stone-400">{storage}</span>
-        <FeedbackButton className="rounded-md px-3 py-1.5 text-sm hover:bg-stone-100" />
-        <button
-          onClick={create}
-          className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700"
-        >
-          + New canvas
-        </button>
       </header>
       {canvases.length === 0 ? (
         <p className="text-stone-400">No canvases yet.</p>
@@ -90,13 +84,17 @@ export default function HomeGrid({ canvases, owner, owners, storage }: { canvase
               key={c.id}
               href={`/c/${c.id}`}
               onContextMenu={(e) => {
+                if (!admin) return;
                 e.preventDefault();
                 setMenu({ id: c.id, x: e.clientX, y: e.clientY });
               }}
               className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm transition hover:border-stone-400"
             >
               <div className="truncate font-medium">{c.name}</div>
-              <div className="mt-6 text-sm text-stone-500">{c.items} items</div>
+              <div className="mt-6 flex justify-between text-sm text-stone-500">
+                {c.items} items
+                {admin && <span className={c.public ? "text-green-700" : "text-stone-400"}>{c.public ? "public" : "private"}</span>}
+              </div>
               <div className="text-sm text-stone-400">edited {ago(c.mtime)}</div>
             </Link>
           ))}
@@ -109,6 +107,9 @@ export default function HomeGrid({ canvases, owner, owners, storage }: { canvase
         >
           <button className="block w-full px-3 py-1 text-left hover:bg-stone-100" onClick={() => rename(current)}>
             Rename
+          </button>
+          <button className="block w-full px-3 py-1 text-left hover:bg-stone-100" onClick={() => togglePublic(current)}>
+            {current.public ? "Make private" : "Make public"}
           </button>
           <button
             className="block w-full px-3 py-1 text-left text-red-600 hover:bg-stone-100"

@@ -12,7 +12,6 @@ import {
   fileKind,
   newId,
 } from "@/lib/canvas";
-import { DEMO, demoEvents, request } from "@/lib/demo";
 import { applyChanges, diff } from "@/lib/diff";
 import EdgeLayer from "./EdgeLayer";
 import Help from "./Help";
@@ -31,6 +30,7 @@ type Drag =
 type Ghost = { rect: Rect } | { from: Point; to: Point } | null;
 type ClientPoint = { clientX: number; clientY: number };
 
+const POLL_MS = 5000;
 const NOTE = { width: 260, height: 140 };
 const URL_RE = /^https?:\/\/\S+$/;
 const URL_IN_TEXT = /https?:\/\/[^\s<>()]+/;
@@ -41,6 +41,15 @@ const isTyping = (t: EventTarget | null) =>
 function initialView(nodes: CanvasNode[]): View {
   if (!nodes.length) return { x: 0, y: 0, zoom: 1 };
   return { x: 80 - Math.min(...nodes.map((n) => n.x)), y: 80 - Math.min(...nodes.map((n) => n.y)), zoom: 1 };
+}
+
+/** Sends the file straight to storage and returns its path on the board. */
+async function upload(file: File) {
+  const res = await fetch("/api/assets", { method: "POST", body: JSON.stringify({ name: file.name }) });
+  if (!res.ok) throw new Error("not allowed");
+  const { path, url } = (await res.json()) as { path: string; url: string };
+  if (!(await fetch(url, { method: "PUT", body: file })).ok) throw new Error("upload failed");
+  return path;
 }
 
 async function imageSize(file: File) {
@@ -58,7 +67,10 @@ async function imageSize(file: File) {
   }
 }
 
-export default function Board({ id, initial, version: initialVersion }: { id: string; initial: CanvasDoc; version: string }) {
+type Props = { id: string; initial: CanvasDoc; version: string; urls: Record<string, string>; admin: boolean };
+
+/** Only the admin edits and saves. Viewers can move things around, and a refresh puts them back. */
+export default function Board({ id, initial, version: initialVersion, urls, admin }: Props) {
   const { doc, get, set, undo, redo, checkpoint, merge } = useHistory(initial);
   const [view, setViewState] = useState(() => initialView(initial.nodes));
   const viewRef = useRef(view);
@@ -108,7 +120,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   }, []);
 
   const reload = useCallback(async () => {
-    const r = await request(`/api/canvas/${id}`);
+    const r = await fetch(`/api/canvas/${id}?have=${version.current}`);
     const v = r.headers.get("x-version");
     if (!r.ok || !v || v === version.current) return;
     const remote = (await r.json()) as CanvasDoc;
@@ -125,9 +137,9 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
       const changes = diff(synced.current, get());
       if (changes.length) {
         const body = JSON.stringify(changes);
-        const r = await request(`/api/canvas/${id}`, { method: "PATCH", body, keepalive: body.length < 60000 });
+        const r = await fetch(`/api/canvas/${id}`, { method: "PATCH", body, keepalive: body.length < 60000 });
         if (!r.ok) {
-          setErrorMsg(r.status === 413 ? ((await r.json().catch(() => null))?.error ?? "storage full") : "");
+          setErrorMsg(r.status === 401 ? "signed out, not saved" : "");
           return setStatus("error");
         }
         synced.current = applyChanges(synced.current, changes, "after");
@@ -138,18 +150,18 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   }, [id, get, enqueue]);
 
   useEffect(() => {
-    const events = DEMO ? demoEvents(id) : new EventSource(`/api/canvas/${id}/events`);
-    events.onmessage = () => enqueue(reload);
-    return () => events.close();
-  }, [id, enqueue, reload]);
+    if (!admin) return;
+    const timer = setInterval(() => document.hidden || enqueue(() => reload().catch(() => {})), POLL_MS);
+    return () => clearInterval(timer);
+  }, [admin, enqueue, reload]);
 
   useEffect(() => {
-    if (doc === lastDoc.current) return;
+    if (!admin || doc === lastDoc.current) return;
     lastDoc.current = doc;
     setStatus("saving");
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(save, 500);
-  }, [doc, save]);
+  }, [admin, doc, save]);
 
   useEffect(() => {
     const flush = () => saveTimer.current && save();
@@ -188,7 +200,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
     if (!url) return void (current()?.preview && patchNode(nid, { preview: undefined }));
     if (current()?.preview?.url === url) return;
     previewTimer.current = setTimeout(() => {
-      request(`/api/preview?url=${encodeURIComponent(url)}`)
+      fetch(`/api/preview?url=${encodeURIComponent(url)}`)
         .then((r) => r.json() as Promise<Preview>)
         .catch(() => ({}))
         .then((p) => {
@@ -206,15 +218,12 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
 
   const addFiles = async (files: File[], at: Point) => {
     for (const [i, file] of files.entries()) {
-      const body = new FormData();
-      body.append("file", file);
-      const res = await request("/api/assets", { method: "POST", body });
-      if (!res.ok) {
-        setErrorMsg(res.status === 413 ? ((await res.json().catch(() => null))?.error ?? "storage full") : `could not upload ${file.name}`);
+      const path = await upload(file).catch(() => null);
+      if (!path) {
+        setErrorMsg(`could not upload ${file.name}`);
         setStatus("error");
         continue;
       }
-      const { path } = (await res.json()) as { path: string };
       const kind = fileKind(path);
       const size =
         kind === "image" ? await imageSize(file) : kind === "video" ? { width: 400, height: 260 } : { width: 260, height: 64 };
@@ -467,6 +476,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
   };
 
   const onDoubleClick = (e: MouseEvent) => {
+    if (!admin) return;
     const t = e.target as Element;
     if (t.closest("[data-nodrag]") || t.closest("[data-edge-id]")) return;
     const n = get().nodes.find((n) => n.id === t.closest("[data-node-id]")?.getAttribute("data-node-id"));
@@ -477,6 +487,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
+    if (!admin) return;
     const at = toWorld(e);
     const files = [...e.dataTransfer.files];
     if (files.length) return void addFiles(files, at);
@@ -522,7 +533,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
         space.current = true;
         e.preventDefault();
       } else if (e.key === "Delete" || e.key === "Backspace") {
-        if (selected.size) deleteSelected();
+        if (admin && selected.size) deleteSelected();
       } else if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -537,7 +548,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
       if (e.key === " ") space.current = false;
     }
     function onPaste(e: ClipboardEvent) {
-      if (isTyping(e.target) || isTyping(document.activeElement)) return;
+      if (!admin || isTyping(e.target) || isTyping(document.activeElement)) return;
       const at = pointer.current ?? viewportCenter();
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length) {
@@ -563,12 +574,15 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
     <NodeView
       key={n.id}
       node={n}
+      url={n.type === "file" ? urls[n.file] : undefined}
+      readOnly={!admin}
       selected={selected.has(n.id)}
       editing={editing === n.id}
       onPointerDown={onNodeDown}
       onHandleDown={onHandleDown}
       onResizeDown={onResizeDown}
       onChange={(nid, patch, record) => {
+        if (!admin) return;
         patchNode(nid, patch, record);
         if (typeof patch.text === "string") syncPreview(nid, patch.text);
       }}
@@ -601,14 +615,19 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
             onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && e.currentTarget.blur()}
           />
         ) : (
-          <button className="font-medium hover:text-stone-600" onClick={() => setRenaming(true)} title="Rename">
+          <button
+            className="font-medium enabled:hover:text-stone-600"
+            disabled={!admin}
+            onClick={() => setRenaming(true)}
+            title={admin ? "Rename" : undefined}
+          >
             {doc.name ?? id}
           </button>
         )}
         <span className={`ml-auto ${status === "error" ? "text-red-600" : "text-stone-400"}`}>
-          {status === "saving" ? "saving…" : status === "error" ? errorMsg || "save failed" : ""}
+          {!admin ? "Move things around. A refresh puts them back." : status === "saving" ? "saving…" : status === "error" ? errorMsg || "save failed" : ""}
         </span>
-        <Help />
+        <Help readOnly={!admin} />
       </header>
       <div className="relative min-h-0 flex-1">
         <div
@@ -630,7 +649,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
               editing={editing}
               ghost={ghost && "from" in ghost ? ghost : null}
               onSelect={onEdgeDown}
-              onEdit={startEdit}
+              onEdit={(eid) => admin && startEdit(eid)}
               onLabel={(eid, label) =>
                 set(
                   (d) => ({ ...d, edges: d.edges.map((x) => (x.id === eid ? { ...x, label: label || undefined } : x)) }),
@@ -653,7 +672,7 @@ export default function Board({ id, initial, version: initialVersion }: { id: st
           zoom={view.zoom}
           onTool={setTool}
           onResetZoom={resetZoom}
-          board={id}
+          readOnly={!admin}
           onFiles={(files) => addFiles(files, viewportCenter())}
         />
       </div>
