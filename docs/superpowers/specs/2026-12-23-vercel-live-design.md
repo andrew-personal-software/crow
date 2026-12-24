@@ -14,7 +14,7 @@ Andrew arranges boards and saves them. Anyone can open a public board and move t
 - Viewers: no sign-in. They can pan, zoom, select, and move. They cannot add, edit, resize, connect, or delete. Nothing they do is sent to the server.
 - Live reload: an open admin board polls every 5 seconds (this replaces the file watcher).
 - Link previews: admin only, so strangers cannot make the server fetch pages.
-- Removed: Authentik headers, per-user folders, quotas, feedback, the demo build, and the mini PC deploy.
+- Removed: Authentik headers, per-user folders, quotas, the demo build, and the mini PC deploy.
   `deploy/authentik` stays because sparrow and budgie use it.
 
 ## Approaches

@@ -13,6 +13,7 @@ import {
   newId,
 } from "@/lib/canvas";
 import { applyChanges, diff } from "@/lib/diff";
+import FeedbackButton from "../FeedbackButton";
 import EdgeLayer from "./EdgeLayer";
 import Help from "./Help";
 import NodeView from "./NodeView";
@@ -627,6 +628,7 @@ export default function Board({ id, initial, version: initialVersion, urls, admi
         <span className={`ml-auto ${status === "error" ? "text-red-600" : "text-stone-400"}`}>
           {!admin ? "Move things around. A refresh puts them back." : status === "saving" ? "saving…" : status === "error" ? errorMsg || "save failed" : ""}
         </span>
+        <FeedbackButton board={id} className="text-stone-500 hover:text-stone-900" />
         <Help readOnly={!admin} />
       </header>
       <div className="relative min-h-0 flex-1">
