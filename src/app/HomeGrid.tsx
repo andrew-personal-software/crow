@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import FeedbackButton from "@/components/FeedbackButton";
 import type { CanvasSummary } from "@/lib/canvas";
 import { createCanvasAction, deleteCanvasAction, logoutAction, renameCanvasAction, setPublicAction } from "./actions";
 
@@ -57,7 +58,8 @@ export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[
     <>
       <header className="mb-8 flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">crow</h1>
-        <form action={logoutAction} className="ml-auto mr-2">
+        <FeedbackButton className="ml-auto rounded-md px-3 py-1.5 text-sm hover:bg-stone-100" />
+        <form action={logoutAction} className="mr-2">
           {admin ? (
             <button className="rounded-md px-3 py-1.5 text-sm hover:bg-stone-100">Sign out</button>
           ) : (
