@@ -36,7 +36,7 @@ export type CanvasDoc = {
   [k: string]: unknown;
 };
 
-export type CanvasSummary = { id: string; name: string; items: number; mtime: number; public: boolean };
+export type CanvasSummary = { id: string; name: string; items: number; mtime: number; public: boolean; landing: boolean };
 
 export const newId = () => nanoid(16);
 

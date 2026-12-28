@@ -1,21 +1,21 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { currentAdmin } from "@/lib/auth";
-import { listCanvases } from "@/lib/store";
-import HomeGrid from "./HomeGrid";
+import { landingId } from "@/lib/store";
 
-async function Canvases() {
+async function Landing() {
   await connection();
-  const admin = await currentAdmin();
-  return <HomeGrid canvases={await listCanvases(admin)} admin={admin} />;
+  const id = await landingId();
+  if (id) redirect(`/c/${id}`);
+  if (await currentAdmin()) redirect("/boards");
+  return <p className="p-8 text-stone-400">Nothing here yet.</p>;
 }
 
 export default function Home() {
   return (
-    <main className="mx-auto w-full max-w-5xl p-8">
-      <Suspense fallback={<p className="text-stone-400">Loading…</p>}>
-        <Canvases />
-      </Suspense>
-    </main>
+    <Suspense fallback={null}>
+      <Landing />
+    </Suspense>
   );
 }

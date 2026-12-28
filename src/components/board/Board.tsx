@@ -600,9 +600,11 @@ export default function Board({ id, initial, version: initialVersion, urls, admi
       onPointerCancel={onTouchUp}
     >
       <header className="flex h-11 shrink-0 items-center gap-3 border-b border-stone-200 bg-white px-4 text-sm">
-        <Link href="/" className="text-stone-500 hover:text-stone-900" title="All canvases">
-          ←
-        </Link>
+        {admin && (
+          <Link href="/boards" className="text-stone-500 hover:text-stone-900" title="All canvases">
+            ←
+          </Link>
+        )}
         {renaming ? (
           <input
             autoFocus

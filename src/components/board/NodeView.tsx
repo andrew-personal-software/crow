@@ -253,7 +253,7 @@ function Body(props: Props) {
       if (kind === "image")
         return (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="" draggable={false} className={`${card} object-contain`} />
+          <img src={url} alt="" draggable={false} className={`${card} object-cover`} />
         );
       if (kind === "video")
         return (
