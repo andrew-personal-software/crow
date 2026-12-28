@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import FeedbackButton from "@/components/FeedbackButton";
 import type { CanvasSummary } from "@/lib/canvas";
-import { createCanvasAction, deleteCanvasAction, logoutAction, renameCanvasAction, setPublicAction } from "./actions";
+import { createCanvasAction, deleteCanvasAction, logoutAction, renameCanvasAction, setLandingAction, setPublicAction } from "../actions";
 
 function ago(ms: number) {
   const s = Math.max(0, (Date.now() - ms) / 1000);
@@ -16,7 +16,7 @@ function ago(ms: number) {
   return `${Math.floor(s / 604800)}w ago`;
 }
 
-export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[]; admin: boolean }) {
+export default function BoardGrid({ canvases }: { canvases: CanvasSummary[] }) {
   const router = useRouter();
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
@@ -52,6 +52,11 @@ export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[
     router.refresh();
   }
 
+  async function setLanding(c: CanvasSummary) {
+    await setLandingAction(c.id);
+    router.refresh();
+  }
+
   const current = canvases.find((c) => c.id === menu?.id);
 
   return (
@@ -60,22 +65,14 @@ export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[
         <h1 className="text-xl font-semibold tracking-tight">crow</h1>
         <FeedbackButton className="ml-auto rounded-md px-3 py-1.5 text-sm hover:bg-stone-100" />
         <form action={logoutAction} className="mr-2">
-          {admin ? (
-            <button className="rounded-md px-3 py-1.5 text-sm hover:bg-stone-100">Sign out</button>
-          ) : (
-            <Link href="/login" className="rounded-md px-3 py-1.5 text-sm text-stone-400 hover:bg-stone-100">
-              Admin
-            </Link>
-          )}
+          <button className="rounded-md px-3 py-1.5 text-sm hover:bg-stone-100">Sign out</button>
         </form>
-        {admin && (
-          <button
-            onClick={create}
-            className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700"
-          >
-            + New canvas
-          </button>
-        )}
+        <button
+          onClick={create}
+          className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700"
+        >
+          + New canvas
+        </button>
       </header>
       {canvases.length === 0 ? (
         <p className="text-stone-400">No canvases yet.</p>
@@ -86,7 +83,6 @@ export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[
               key={c.id}
               href={`/c/${c.id}`}
               onContextMenu={(e) => {
-                if (!admin) return;
                 e.preventDefault();
                 setMenu({ id: c.id, x: e.clientX, y: e.clientY });
               }}
@@ -95,7 +91,9 @@ export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[
               <div className="truncate font-medium">{c.name}</div>
               <div className="mt-6 flex justify-between text-sm text-stone-500">
                 {c.items} items
-                {admin && <span className={c.public ? "text-green-700" : "text-stone-400"}>{c.public ? "public" : "private"}</span>}
+                <span className={c.public ? "text-green-700" : "text-stone-400"}>
+                  {c.landing ? "landing" : c.public ? "public" : "private"}
+                </span>
               </div>
               <div className="text-sm text-stone-400">edited {ago(c.mtime)}</div>
             </Link>
@@ -113,6 +111,11 @@ export default function HomeGrid({ canvases, admin }: { canvases: CanvasSummary[
           <button className="block w-full px-3 py-1 text-left hover:bg-stone-100" onClick={() => togglePublic(current)}>
             {current.public ? "Make private" : "Make public"}
           </button>
+          {current.public && !current.landing && (
+            <button className="block w-full px-3 py-1 text-left hover:bg-stone-100" onClick={() => setLanding(current)}>
+              Set as landing
+            </button>
+          )}
           <button
             className="block w-full px-3 py-1 text-left text-red-600 hover:bg-stone-100"
             onClick={() => remove(current)}

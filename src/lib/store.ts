@@ -25,9 +25,9 @@ export function slug(name: string) {
 /** All boards for the admin, public ones for everyone else. */
 export async function listCanvases(admin: boolean): Promise<CanvasSummary[]> {
   const rows = await db()`
-    select id, name, public, jsonb_array_length(doc->'nodes') as items, updated_at
+    select id, name, public, landing, jsonb_array_length(doc->'nodes') as items, updated_at
     from canvases where public or ${admin} order by updated_at desc`;
-  return rows.map((r) => ({ id: r.id, name: r.name, public: r.public, items: r.items, mtime: new Date(r.updated_at).getTime() }));
+  return rows.map((r) => ({ id: r.id, name: r.name, public: r.public, landing: r.landing, items: r.items, mtime: new Date(r.updated_at).getTime() }));
 }
 
 /** Null if the board is missing, or private and `admin` is false. */
@@ -78,7 +78,20 @@ export async function renameCanvas(id: string, name: string) {
 }
 
 export async function setPublic(id: string, value: boolean) {
-  await db()`update canvases set public = ${value} where id = ${id}`;
+  await db()`update canvases set public = ${value}, landing = landing and ${value} where id = ${id}`;
+}
+
+/** The public board that visitors see first, if the admin picked one. */
+export async function landingId(): Promise<string | null> {
+  const [row] = await db()`select id from canvases where landing and public limit 1`;
+  return row?.id ?? null;
+}
+
+/** Does nothing if the board is missing or private. */
+export async function setLanding(id: string) {
+  await db()`
+    update canvases set landing = (id = ${id})
+    where (landing or id = ${id}) and exists (select 1 from canvases where id = ${id} and public)`;
 }
 
 export const assetsOf = (doc: CanvasDoc) => [
